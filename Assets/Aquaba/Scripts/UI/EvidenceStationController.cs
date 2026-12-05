@@ -16,11 +16,13 @@ namespace Aquaba.UI
     public struct EvidencePhotoSlide
     {
         public Texture2D image;
-        [TextArea(2, 4)]
+        public VideoClip videoClip;
+        [TextArea(2, 5)]
         public string caption;
         public string source;
         public string location;
         public string date;
+        public string link;
     }
 
     /// <summary>
@@ -60,11 +62,26 @@ namespace Aquaba.UI
         [SerializeField] private EvidencePhotoSlide[] photoSlides;
         [SerializeField] private float autoAdvanceSeconds = 8f;
 
+        [Header("Proximity Reveal & Turn-Away Hide")]
+        [SerializeField] private CanvasGroup canvasGroup;
+        [SerializeField] private float fadeInDuration = 0.65f;
+        [SerializeField] private bool autoRevealByProximity = true;
+        [SerializeField] private float revealDistance = 6.0f;
+        [SerializeField] private float hideDistance = 7.4f;
+        [SerializeField] private float lookAwayDotThreshold = -0.12f;
+        [SerializeField] private float hideLookAwayDelay = 0.28f;
+
         private int _currentSlideIndex;
         private float _slideTimer;
+        private float _fadeProgress;
+        private float _lookAwayTimer;
+        private Transform _viewerTransform;
         private RenderTexture _videoRenderTexture;
         private Texture2D _placeholderTexture;
         private bool _isActive;
+
+        public bool IsCardVisible => _isActive && stationRoot != null && stationRoot.activeInHierarchy;
+        public Vector3 CardWorldCenter => stationRoot != null ? stationRoot.transform.position : transform.position;
 
         private void Awake()
         {
@@ -78,6 +95,15 @@ namespace Aquaba.UI
             if (photoSlides == null || photoSlides.Length == 0)
             {
                 photoSlides = BuildDefaultPlaceholderSlides();
+            }
+
+            if (canvasGroup == null && stationRoot != null)
+            {
+                canvasGroup = stationRoot.GetComponent<CanvasGroup>();
+            }
+            if (stationRoot != null)
+            {
+                stationRoot.SetActive(false);
             }
         }
 
@@ -96,7 +122,64 @@ namespace Aquaba.UI
 
         private void Update()
         {
-            if (!_isActive || mediaMode != EvidenceMediaMode.PhotoSlideshow || photoSlides == null || photoSlides.Length <= 1)
+            if (_viewerTransform == null && Camera.main != null)
+            {
+                _viewerTransform = Camera.main.transform;
+            }
+
+            if (!_isActive)
+            {
+                if (autoRevealByProximity && _viewerTransform != null &&
+                    IsViewerFacingAndNear(_viewerTransform, revealDistance, 0.08f))
+                {
+                    if (experienceManager != null)
+                    {
+                        experienceManager.NotifyZoneEntered(ExperienceStage.Evidence);
+                    }
+                    ActivateEvidence();
+                }
+                return;
+            }
+
+            // Turn off the card if the user turns away to swim back or leaves proximity
+            if (_viewerTransform != null)
+            {
+                Vector3 toCard = CardWorldCenter - _viewerTransform.position;
+                Vector3 toCardXZ = new Vector3(toCard.x, 0f, toCard.z);
+                Vector3 fwdXZ = new Vector3(_viewerTransform.forward.x, 0f, _viewerTransform.forward.z);
+
+                bool outOfRange = toCard.magnitude > hideDistance;
+                bool turnedAway = toCardXZ.sqrMagnitude > 0.04f && fwdXZ.sqrMagnitude > 0.01f &&
+                    Vector3.Dot(fwdXZ.normalized, toCardXZ.normalized) < lookAwayDotThreshold;
+
+                if (outOfRange || turnedAway)
+                {
+                    _lookAwayTimer += Time.deltaTime;
+                    if (_lookAwayTimer >= hideLookAwayDelay)
+                    {
+                        HideEvidenceCard();
+                        return;
+                    }
+                }
+                else
+                {
+                    _lookAwayTimer = 0f;
+                }
+            }
+
+            if (canvasGroup != null && _fadeProgress < 1f)
+            {
+                _fadeProgress = Mathf.MoveTowards(_fadeProgress, 1f, Time.deltaTime / Mathf.Max(0.05f, fadeInDuration));
+                canvasGroup.alpha = _fadeProgress;
+            }
+
+            if (mediaMode != EvidenceMediaMode.PhotoSlideshow || photoSlides == null || photoSlides.Length <= 1)
+            {
+                return;
+            }
+
+            // Do not auto-advance away while a video slide is actively playing
+            if (photoSlides[_currentSlideIndex].videoClip != null)
             {
                 return;
             }
@@ -109,15 +192,55 @@ namespace Aquaba.UI
             }
         }
 
+        private bool IsViewerFacingAndNear(Transform viewer, float maxDist, float minFacingDot)
+        {
+            Vector3 toCard = CardWorldCenter - viewer.position;
+            if (toCard.sqrMagnitude > maxDist * maxDist) return false;
+            Vector3 toCardXZ = new Vector3(toCard.x, 0f, toCard.z);
+            Vector3 fwdXZ = new Vector3(viewer.forward.x, 0f, viewer.forward.z);
+            if (toCardXZ.sqrMagnitude < 0.01f || fwdXZ.sqrMagnitude < 0.01f) return true;
+            return Vector3.Dot(fwdXZ.normalized, toCardXZ.normalized) >= minFacingDot;
+        }
+
+        private void HideEvidenceCard()
+        {
+            _isActive = false;
+            _lookAwayTimer = 0f;
+            _fadeProgress = 0f;
+            if (videoPlayer != null && videoPlayer.isPlaying)
+            {
+                videoPlayer.Stop();
+            }
+            if (canvasGroup != null)
+            {
+                canvasGroup.alpha = 0f;
+            }
+            if (stationRoot != null)
+            {
+                stationRoot.SetActive(false);
+            }
+        }
+
         public void ActivateEvidence()
         {
+            if (_isActive && stationRoot != null && stationRoot.activeSelf) return;
+
             _isActive = true;
             _slideTimer = 0f;
-            _currentSlideIndex = 0;
+            _lookAwayTimer = 0f;
 
             if (stationRoot != null)
             {
                 stationRoot.SetActive(true);
+                if (canvasGroup == null)
+                {
+                    canvasGroup = stationRoot.GetComponent<CanvasGroup>() ?? stationRoot.AddComponent<CanvasGroup>();
+                }
+            }
+            if (canvasGroup != null)
+            {
+                _fadeProgress = 0f;
+                canvasGroup.alpha = 0f;
             }
 
             if (mediaMode == EvidenceMediaMode.VideoClip && localVideoClip != null && videoPlayer != null)
@@ -126,20 +249,15 @@ namespace Aquaba.UI
             }
             else
             {
-                ShowSlide(0);
+                ShowSlide(_currentSlideIndex);
             }
         }
 
         public void ResetEvidence()
         {
-            _isActive = false;
-            _slideTimer = 0f;
             _currentSlideIndex = 0;
-            if (videoPlayer != null && videoPlayer.isPlaying)
-            {
-                videoPlayer.Stop();
-            }
-            ShowSlide(0);
+            _slideTimer = 0f;
+            HideEvidenceCard();
         }
 
         public void NextSlide()
@@ -190,13 +308,40 @@ namespace Aquaba.UI
             index = Mathf.Clamp(index, 0, photoSlides.Length - 1);
             EvidencePhotoSlide slide = photoSlides[index];
 
-            if (mediaDisplay != null)
+            if (slide.videoClip != null && videoPlayer != null)
             {
-                mediaDisplay.texture = slide.image != null ? slide.image : GetOrCreatePlaceholderTexture();
+                if (_videoRenderTexture == null)
+                {
+                    _videoRenderTexture = new RenderTexture(1280, 720, 0, RenderTextureFormat.ARGB32);
+                    _videoRenderTexture.Create();
+                }
+
+                videoPlayer.source = VideoSource.VideoClip;
+                videoPlayer.clip = slide.videoClip;
+                videoPlayer.isLooping = true;
+                videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                videoPlayer.targetTexture = _videoRenderTexture;
+                videoPlayer.Play();
+
+                if (mediaDisplay != null) mediaDisplay.texture = _videoRenderTexture;
             }
+            else
+            {
+                if (videoPlayer != null && videoPlayer.isPlaying)
+                {
+                    videoPlayer.Stop();
+                }
+                if (mediaDisplay != null)
+                {
+                    mediaDisplay.texture = slide.image != null ? slide.image : GetOrCreatePlaceholderTexture();
+                }
+            }
+
             if (titleText != null)
             {
-                titleText.text = "REAL-WORLD EVIDENCE  |  CONNECT TO REALITY";
+                titleText.text = slide.videoClip != null
+                    ? "REAL-WORLD EVIDENCE  |  UNDERWATER VIDEO"
+                    : "REAL-WORLD EVIDENCE  |  CONNECT TO REALITY";
             }
             if (captionText != null)
             {
@@ -204,11 +349,21 @@ namespace Aquaba.UI
             }
             if (attributionText != null)
             {
-                attributionText.text = $"Source: {slide.source}   •   Location: {slide.location}   •   Date: {slide.date}";
+                string parts = $"Credit: {slide.source}   |   Date: {slide.date}";
+                if (!string.IsNullOrEmpty(slide.link))
+                {
+                    parts += $"\nLink: {slide.link}";
+                }
+                else if (!string.IsNullOrEmpty(slide.location))
+                {
+                    parts += $"   |   Location: {slide.location}";
+                }
+                attributionText.text = parts;
             }
             if (slideCounterText != null)
             {
-                slideCounterText.text = $"Evidence {index + 1} / {photoSlides.Length}";
+                string kind = slide.videoClip != null ? "Video" : "Photo";
+                slideCounterText.text = $"Evidence {index + 1} / {photoSlides.Length} ({kind})";
             }
 
             SetSlideButtonsVisible(photoSlides.Length > 1);

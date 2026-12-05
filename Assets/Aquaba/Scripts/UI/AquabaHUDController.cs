@@ -35,6 +35,12 @@ namespace Aquaba.UI
         [SerializeField] private CanvasGroup fadeCanvasGroup;
         [SerializeField] private float hudDistance = 2.0f;
 
+        private float _arrivalAlignTimer;
+
+        public bool IsAnyMenuOpen =>
+            (arrivalPanel != null && arrivalPanel.activeInHierarchy) ||
+            (pausePanel != null && pausePanel.activeInHierarchy);
+
         private void Awake()
         {
             if (startButton != null)
@@ -57,8 +63,21 @@ namespace Aquaba.UI
         {
             if (arrivalPanel != null)
             {
-                if (show) PositionPanelInFrontOfHead(arrivalPanel.transform);
+                if (show)
+                {
+                    _arrivalAlignTimer = 0.55f;
+                    PositionPanelInFrontOfHead(arrivalPanel.transform);
+                }
                 arrivalPanel.SetActive(show);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_arrivalAlignTimer > 0f && arrivalPanel != null && arrivalPanel.activeSelf)
+            {
+                _arrivalAlignTimer -= Time.unscaledDeltaTime;
+                PositionPanelInFrontOfHead(arrivalPanel.transform);
             }
         }
 

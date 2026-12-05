@@ -54,15 +54,15 @@ namespace Aquaba.Core
         public static ZoneAtmospherePreset DefaultHealthy => new ZoneAtmospherePreset
         {
             fogColor = new Color(0.05f, 0.34f, 0.38f, 1f),
-            fogDensity = 0.024f,
+            fogDensity = 0.085f,
             sunLightColor = new Color(0.75f, 0.96f, 1.0f, 1f),
             sunLightIntensity = 1.45f,
             ambientSkyColor = new Color(0.24f, 0.56f, 0.62f, 1f),
             ambientEquatorColor = new Color(0.12f, 0.35f, 0.40f, 1f),
             ambientGroundColor = new Color(0.06f, 0.16f, 0.15f, 1f),
-            particleEmissionRate = 18f,
-            particleColor = new Color(0.75f, 0.95f, 0.92f, 0.45f),
-            healthyPlantTint = new Color(0.22f, 0.68f, 0.34f, 1f),
+            particleEmissionRate = 175f,
+            particleColor = new Color(0.90f, 0.99f, 1.0f, 0.94f),
+            healthyPlantTint = new Color(0.76f, 0.98f, 0.72f, 1f),
             healthyAudioWeight = 1f,
             transitionAudioWeight = 0f,
             degradedAudioWeight = 0f
@@ -71,15 +71,15 @@ namespace Aquaba.Core
         public static ZoneAtmospherePreset DefaultTransition => new ZoneAtmospherePreset
         {
             fogColor = new Color(0.13f, 0.28f, 0.25f, 1f),
-            fogDensity = 0.052f,
+            fogDensity = 0.135f,
             sunLightColor = new Color(0.72f, 0.80f, 0.70f, 1f),
             sunLightIntensity = 0.90f,
             ambientSkyColor = new Color(0.20f, 0.34f, 0.32f, 1f),
             ambientEquatorColor = new Color(0.14f, 0.22f, 0.19f, 1f),
             ambientGroundColor = new Color(0.08f, 0.11f, 0.09f, 1f),
-            particleEmissionRate = 48f,
-            particleColor = new Color(0.68f, 0.72f, 0.58f, 0.55f),
-            healthyPlantTint = new Color(0.36f, 0.50f, 0.26f, 1f),
+            particleEmissionRate = 190f,
+            particleColor = new Color(0.82f, 0.88f, 0.74f, 0.86f),
+            healthyPlantTint = new Color(0.62f, 0.62f, 0.36f, 1f),
             healthyAudioWeight = 0.25f,
             transitionAudioWeight = 0.85f,
             degradedAudioWeight = 0.20f
@@ -88,15 +88,15 @@ namespace Aquaba.Core
         public static ZoneAtmospherePreset DefaultDegraded => new ZoneAtmospherePreset
         {
             fogColor = new Color(0.16f, 0.18f, 0.15f, 1f),
-            fogDensity = 0.082f,
+            fogDensity = 0.185f,
             sunLightColor = new Color(0.55f, 0.56f, 0.50f, 1f),
             sunLightIntensity = 0.45f,
             ambientSkyColor = new Color(0.16f, 0.18f, 0.16f, 1f),
             ambientEquatorColor = new Color(0.12f, 0.13f, 0.11f, 1f),
             ambientGroundColor = new Color(0.07f, 0.07f, 0.06f, 1f),
-            particleEmissionRate = 85f,
-            particleColor = new Color(0.52f, 0.48f, 0.40f, 0.65f),
-            healthyPlantTint = new Color(0.34f, 0.32f, 0.22f, 1f),
+            particleEmissionRate = 205f,
+            particleColor = new Color(0.70f, 0.66f, 0.56f, 0.82f),
+            healthyPlantTint = new Color(0.45f, 0.42f, 0.28f, 1f),
             healthyAudioWeight = 0f,
             transitionAudioWeight = 0.15f,
             degradedAudioWeight = 1f

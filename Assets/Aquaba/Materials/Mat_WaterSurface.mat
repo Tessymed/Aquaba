@@ -8,18 +8,17 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Mat_WaterSurface
-  m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  m_Shader: {fileID: 4800000, guid: 9d8c01a8533c97b489cdcc6393c1eb28, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
+  m_ValidKeywords: []
+  m_InvalidKeywords:
   - _SURFACE_TYPE_TRANSPARENT
-  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: 3000
-  stringTagMap:
-    RenderType: Transparent
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
   disabledShaderPasses:
   - MOTIONVECTORS
   - DepthOnly
@@ -48,15 +47,23 @@ Material:
     - _DstBlend: 10
     - _DstBlendAlpha: 10
     - _QueueOffset: 0
+    - _RippleIntensity: 0.75
+    - _RippleScale: 0.85
     - _SampleGI: 0
     - _SrcBlend: 5
     - _SrcBlendAlpha: 1
     - _Surface: 1
+    - _WaveAmplitude: 0.08
+    - _WaveFrequency: 0.42
+    - _WaveSpeed: 0.85
     - _XRMotionVectorsPass: 1
     - _ZWrite: 0
     m_Colors:
     - _BaseColor: {r: 0.18, g: 0.56, b: 0.64, a: 0.38}
     - _Color: {r: 0.17999998, g: 0.56, b: 0.6399999, a: 0.38}
+    - _DeepColor: {r: 0.04, g: 0.22, b: 0.28, a: 0.72}
+    - _RippleColor: {r: 0.75, g: 0.96, b: 1, a: 0.85}
+    - _ShallowColor: {r: 0.14, g: 0.48, b: 0.56, a: 0.55}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &8607701740156795888

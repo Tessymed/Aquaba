@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2734307195385153538
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -11.512903
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 41.12906
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.68828243
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7254428
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 93.011
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: be8d1fde45c7b6449ae8cd6a90c65426, type: 2}
+    - target: {fileID: 919132149155446097, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}
+      propertyPath: m_Name
+      value: Grassland_African_Rock_Ledge_Sandstone_Large_04_xdvkbiz_Low (23)
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 8338a226506b8574d8d408c0ede6a188, type: 3}

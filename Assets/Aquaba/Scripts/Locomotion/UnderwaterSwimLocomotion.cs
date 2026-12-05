@@ -42,12 +42,18 @@ namespace Aquaba.Locomotion
 
         [Header("Swim Feel (Mission: ISS Style)")]
         [SerializeField] private SwimAimMode aimMode = SwimAimMode.LeftController;
-        [SerializeField] private float maxSwimSpeed = 2.4f;
-        [SerializeField] private float boostMultiplier = 1.45f;
-        [SerializeField] private float acceleration = 3.8f;
+        [SerializeField] private float maxSwimSpeed = 1.65f;
+        [SerializeField] private float boostMultiplier = 1.40f;
+        [SerializeField] private float acceleration = 3.2f;
         [SerializeField] private float waterDrag = 2.6f;
-        [SerializeField] private float verticalSwimSpeed = 1.6f;
+        [SerializeField] private float verticalSwimSpeed = 1.05f;
         [SerializeField] private float stickDeadzone = 0.14f;
+
+        [Header("Natural Buoyancy Bob (Idle Float)")]
+        [SerializeField] private bool enableBuoyancyBob = true;
+        [SerializeField] private float idleBobAmplitude = 0.045f;
+        [SerializeField] private float idleBobFrequency = 0.90f;
+        [SerializeField] private float idleBobBlendSpeed = 2.0f;
 
         [Header("Turning & Comfort")]
         [SerializeField] private TurnComfortMode turnMode = TurnComfortMode.SnapTurn;
@@ -58,11 +64,19 @@ namespace Aquaba.Locomotion
         [SerializeField] private float rightStickVerticalThreshold = 0.40f;
 
         [Header("Collision & Habitat Bounds")]
-        [SerializeField] private LayerMask collisionMask = ~0;
-        [SerializeField] private float swimmerRadius = 0.35f;
-        [SerializeField] private float minFloorY = 0.45f;
-        [SerializeField] private float waterSurfaceY = 7.5f;
+        [SerializeField] private LayerMask collisionMask = ~(1 << 2);
+        [SerializeField] private float swimmerRadius = 0.42f;
+        [SerializeField] private float minHeightAboveFloor = 0.80f;
+        [SerializeField] private float minFloorY = 1.15f;
+        [SerializeField] private float maxCeilingY = 3.25f;
+        [SerializeField] private float waterSurfaceY = 4.2f;
         [SerializeField] private float surfaceClearance = 0.45f;
+        [SerializeField] private bool clampCorridorX = true;
+        [SerializeField] private float minCorridorX = -2.2f;
+        [SerializeField] private float maxCorridorX = 1.4f;
+        [SerializeField] private bool clampCorridorZ = true;
+        [SerializeField] private float minCorridorZ = 6.8f;
+        [SerializeField] private float maxCorridorZ = 69.8f;
 
         [Header("Desktop Play Mode Fallback")]
         [SerializeField] private float desktopLookSensitivity = 0.16f;
@@ -73,6 +87,14 @@ namespace Aquaba.Locomotion
         private bool _locomotionEnabled = true;
         private float _desktopYaw;
         private float _desktopPitch;
+        private float _bobBlend;
+        private float _appliedBobOffset;
+        private float _bobPhase;
+        private SphereCollider _probeCollider;
+        private readonly Collider[] _overlapBuffer = new Collider[16];
+        private readonly RaycastHit[] _floorHitBuffer = new RaycastHit[10];
+        private bool _holdArrivalSpawnPose;
+        private Vector3 _arrivalSpawnCameraPos;
 
         private InputAction _swimMove;
         private InputAction _turnAndVertical;
@@ -98,7 +120,11 @@ namespace Aquaba.Locomotion
             set
             {
                 _locomotionEnabled = value;
-                if (!value)
+                if (value)
+                {
+                    _holdArrivalSpawnPose = false;
+                }
+                else
                 {
                     _velocity = Vector3.zero;
                 }
@@ -128,6 +154,19 @@ namespace Aquaba.Locomotion
                 _desktopYaw = euler.y;
                 _desktopPitch = euler.x > 180f ? euler.x - 360f : euler.x;
             }
+
+            EnsureProbeCollider();
+        }
+
+        private void EnsureProbeCollider()
+        {
+            if (_probeCollider != null) return;
+            GameObject probeObj = new GameObject("SwimmerCollisionProbe");
+            probeObj.layer = 2; // Ignore Raycast
+            probeObj.transform.SetParent(transform, false);
+            _probeCollider = probeObj.AddComponent<SphereCollider>();
+            _probeCollider.isTrigger = true;
+            _probeCollider.radius = swimmerRadius;
         }
 
         private void OnEnable()
@@ -146,20 +185,41 @@ namespace Aquaba.Locomotion
 
         private void Update()
         {
-            if (!_locomotionEnabled || xrOrigin == null)
+            if (xrOrigin == null)
             {
                 return;
             }
 
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            if (dt <= 0f)
+            if (_locomotionEnabled)
             {
-                return;
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                if (dt > 0f)
+                {
+                    HandleDesktopLookFallback();
+                    HandleTurning(dt);
+                    HandleSwimming(dt);
+                    HandleIdleBuoyancy(dt);
+                }
             }
 
-            HandleDesktopLookFallback();
-            HandleTurning(dt);
-            HandleSwimming(dt);
+            ResolveOverlaps();
+            ClampVerticalSwimBand();
+            ClampHorizontalCorridorZ();
+        }
+
+        private void LateUpdate()
+        {
+            if (xrOrigin == null) return;
+
+            // Keep initial camera height pinned at the start swim level while waiting on the Arrival UI
+            // so Quest Link headset floor-height warm-up never floats the user near the water ceiling.
+            if (!_locomotionEnabled && _holdArrivalSpawnPose)
+            {
+                xrOrigin.MoveCameraToWorldLocation(_arrivalSpawnCameraPos);
+            }
+
+            ClampVerticalSwimBand();
+            ClampHorizontalCorridorZ();
         }
 
         /// <summary>
@@ -168,6 +228,10 @@ namespace Aquaba.Locomotion
         public void TeleportAndReset(Vector3 desiredCameraWorldPos, Vector3 desiredForward)
         {
             _velocity = Vector3.zero;
+            _appliedBobOffset = 0f;
+            _bobBlend = 0f;
+            _arrivalSpawnCameraPos = desiredCameraWorldPos;
+            _holdArrivalSpawnPose = true;
 
             if (xrOrigin == null)
             {
@@ -321,13 +385,35 @@ namespace Aquaba.Locomotion
             }
         }
 
+        private void HandleIdleBuoyancy(float dt)
+        {
+            if (!enableBuoyancyBob || xrOrigin == null)
+            {
+                return;
+            }
+
+            float targetBlend = 1f - Mathf.Clamp01(_velocity.magnitude / 0.45f);
+            _bobBlend = Mathf.MoveTowards(_bobBlend, targetBlend, idleBobBlendSpeed * dt);
+            _bobPhase += dt * idleBobFrequency;
+
+            float desiredOffset = Mathf.Sin(_bobPhase) * idleBobAmplitude * _bobBlend;
+            float deltaY = desiredOffset - _appliedBobOffset;
+            _appliedBobOffset = desiredOffset;
+
+            if (Mathf.Abs(deltaY) > 0.00001f)
+            {
+                ApplySlideMovement(Vector3.up * deltaY);
+            }
+        }
+
         private void ApplySlideMovement(Vector3 displacement)
         {
             Vector3 probeCenter = headTransform != null ? headTransform.position : xrOrigin.transform.position;
             Vector3 remaining = displacement;
+            const float skinWidth = 0.05f;
 
-            // Two-pass spherecast slide prevents snagging on riverbed and rock colliders.
-            for (int iteration = 0; iteration < 2; iteration++)
+            // Multi-pass spherecast slide prevents entering or snagging on riverbed, rocks, boat, and props.
+            for (int iteration = 0; iteration < 3; iteration++)
             {
                 float dist = remaining.magnitude;
                 if (dist < 0.0001f)
@@ -336,14 +422,14 @@ namespace Aquaba.Locomotion
                 }
 
                 Vector3 dir = remaining / dist;
-                if (Physics.SphereCast(probeCenter, swimmerRadius, dir, out RaycastHit hit, dist + 0.02f, collisionMask, QueryTriggerInteraction.Ignore))
+                if (Physics.SphereCast(probeCenter, swimmerRadius, dir, out RaycastHit hit, dist + skinWidth, collisionMask, QueryTriggerInteraction.Ignore))
                 {
-                    float safeDist = Mathf.Max(0f, hit.distance - 0.02f);
+                    float safeDist = Mathf.Max(0f, hit.distance - skinWidth);
                     Vector3 step = dir * safeDist;
                     xrOrigin.transform.position += step;
                     probeCenter += step;
 
-                    float leftoverDist = dist - safeDist;
+                    float leftoverDist = Mathf.Max(0f, dist - safeDist);
                     Vector3 slideDir = Vector3.ProjectOnPlane(dir, hit.normal);
                     remaining = slideDir * leftoverDist;
                     _velocity = Vector3.ProjectOnPlane(_velocity, hit.normal);
@@ -355,20 +441,209 @@ namespace Aquaba.Locomotion
                     break;
                 }
             }
+        }
 
-            // Clamp vertical bounds between riverbed floor and water surface ceiling.
+        private void ResolveOverlaps()
+        {
+            if (xrOrigin == null) return;
+            EnsureProbeCollider();
+            _probeCollider.radius = swimmerRadius;
+
+            Vector3 probeCenter = headTransform != null ? headTransform.position : xrOrigin.transform.position;
+            _probeCollider.transform.position = probeCenter;
+
+            int count = Physics.OverlapSphereNonAlloc(probeCenter, swimmerRadius, _overlapBuffer, collisionMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = _overlapBuffer[i];
+                if (other == null || other == _probeCollider || other.isTrigger)
+                {
+                    continue;
+                }
+
+                bool isSeabed = IsSeabedCollider(other);
+
+                if (Physics.ComputePenetration(
+                    _probeCollider, probeCenter, Quaternion.identity,
+                    other, other.transform.position, other.transform.rotation,
+                    out Vector3 pushDir, out float pushDist))
+                {
+                    if (!isSeabed && pushDir.y > 0.1f)
+                    {
+                        // Side rocks and walls must deflect inward horizontally rather than lifting the swimmer over the top.
+                        pushDir.y = 0f;
+                        if (pushDir.sqrMagnitude > 0.0001f) pushDir.Normalize();
+                    }
+
+                    Vector3 correction = pushDir * (pushDist + 0.01f);
+                    xrOrigin.transform.position += correction;
+                    probeCenter += correction;
+                    _probeCollider.transform.position = probeCenter;
+                    if (Vector3.Dot(_velocity, pushDir) < 0f)
+                    {
+                        _velocity = Vector3.ProjectOnPlane(_velocity, pushDir);
+                    }
+                }
+                else
+                {
+                    // Non-convex MeshCollider fallback: only use seabed for upward lift; keep side rocks horizontal.
+                    if (isSeabed && TryGetSeabedHeightAt(probeCenter, out float seabedY))
+                    {
+                        float targetY = seabedY + minHeightAboveFloor;
+                        if (probeCenter.y < targetY)
+                        {
+                            float lift = targetY - probeCenter.y;
+                            xrOrigin.transform.position += Vector3.up * lift;
+                            probeCenter += Vector3.up * lift;
+                            _probeCollider.transform.position = probeCenter;
+                            if (_velocity.y < 0f) _velocity.y = 0f;
+                            continue;
+                        }
+                    }
+
+                    Vector3 closest = other.ClosestPointOnBounds(probeCenter);
+                    Vector3 away = probeCenter - closest;
+                    if (!isSeabed) away.y = 0f;
+
+                    if (away.sqrMagnitude < 0.0001f)
+                    {
+                        if (!isSeabed)
+                        {
+                            // Push toward corridor center X
+                            float midX = 0.5f * (minCorridorX + maxCorridorX);
+                            away = probeCenter.x <= midX ? Vector3.right : Vector3.left;
+                        }
+                        else
+                        {
+                            away = Vector3.up;
+                        }
+                    }
+                    else
+                    {
+                        away.Normalize();
+                    }
+
+                    Vector3 nudge = away * 0.04f;
+                    xrOrigin.transform.position += nudge;
+                    probeCenter += nudge;
+                    _probeCollider.transform.position = probeCenter;
+                }
+            }
+        }
+
+        private void ClampVerticalSwimBand()
+        {
+            if (xrOrigin == null) return;
+
             float currentCamY = headTransform != null ? headTransform.position.y : xrOrigin.transform.position.y;
-            float maxCamY = waterSurfaceY - surfaceClearance;
+            float maxCamY = Mathf.Min(maxCeilingY, waterSurfaceY - surfaceClearance);
+            float effectiveMinY = minFloorY;
+
+            Vector3 probeCenter = headTransform != null ? headTransform.position : xrOrigin.transform.position;
+            if (TryGetSeabedHeightAt(probeCenter, out float seabedY))
+            {
+                effectiveMinY = Mathf.Max(minFloorY, seabedY + minHeightAboveFloor);
+            }
+
+            if (effectiveMinY > maxCamY)
+            {
+                effectiveMinY = maxCamY;
+            }
+
             if (currentCamY > maxCamY)
             {
                 xrOrigin.transform.position += Vector3.up * (maxCamY - currentCamY);
                 if (_velocity.y > 0f) _velocity.y = 0f;
             }
-            else if (currentCamY < minFloorY)
+            else if (currentCamY < effectiveMinY)
             {
-                xrOrigin.transform.position += Vector3.up * (minFloorY - currentCamY);
+                xrOrigin.transform.position += Vector3.up * (effectiveMinY - currentCamY);
                 if (_velocity.y < 0f) _velocity.y = 0f;
             }
+        }
+
+        private void ClampHorizontalCorridorZ()
+        {
+            if (xrOrigin == null)
+            {
+                return;
+            }
+
+            if (clampCorridorX && minCorridorX < maxCorridorX)
+            {
+                float currentCamX = headTransform != null ? headTransform.position.x : xrOrigin.transform.position.x;
+                if (currentCamX < minCorridorX)
+                {
+                    xrOrigin.transform.position += Vector3.right * (minCorridorX - currentCamX);
+                    if (_velocity.x < 0f) _velocity.x = 0f;
+                }
+                else if (currentCamX > maxCorridorX)
+                {
+                    xrOrigin.transform.position += Vector3.right * (maxCorridorX - currentCamX);
+                    if (_velocity.x > 0f) _velocity.x = 0f;
+                }
+            }
+
+            if (clampCorridorZ && minCorridorZ < maxCorridorZ)
+            {
+                float currentCamZ = headTransform != null ? headTransform.position.z : xrOrigin.transform.position.z;
+                if (currentCamZ < minCorridorZ)
+                {
+                    xrOrigin.transform.position += Vector3.forward * (minCorridorZ - currentCamZ);
+                    if (_velocity.z < 0f) _velocity.z = 0f;
+                }
+                else if (currentCamZ > maxCorridorZ)
+                {
+                    xrOrigin.transform.position += Vector3.forward * (maxCorridorZ - currentCamZ);
+                    if (_velocity.z > 0f) _velocity.z = 0f;
+                }
+            }
+        }
+
+        private bool TryGetSeabedHeightAt(Vector3 probeCenter, out float seabedY)
+        {
+            seabedY = minFloorY;
+            int count = Physics.RaycastNonAlloc(
+                new Vector3(probeCenter.x, Mathf.Max(probeCenter.y + 1.5f, 4f), probeCenter.z),
+                Vector3.down,
+                _floorHitBuffer,
+                16f,
+                collisionMask,
+                QueryTriggerInteraction.Ignore);
+
+            float closestDist = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = _floorHitBuffer[i];
+                if (hit.collider == null || !IsSeabedCollider(hit.collider)) continue;
+                if (hit.distance < closestDist)
+                {
+                    closestDist = hit.distance;
+                    seabedY = hit.point.y;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private static bool IsSeabedCollider(Collider col)
+        {
+            if (col == null) return false;
+            string n = col.name;
+            if (n.IndexOf("Seabed", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Riverbed", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+            Transform root = col.transform.root;
+            if (root != null)
+            {
+                string rn = root.name;
+                return rn.IndexOf("Seabed", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       rn.IndexOf("Riverbed", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            return false;
         }
 
         private Transform ResolveAimTransform()
